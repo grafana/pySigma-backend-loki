@@ -1088,14 +1088,14 @@ files = [
 
 [[package]]
 name = "packaging"
-version = "26.3"
+version = "26.4"
 description = "Core utilities for Python packages"
 optional = false
-python-versions = ">=3.9"
+python-versions = ">=3.10"
 groups = ["main", "dev"]
 files = [
-    {file = "packaging-26.3-py3-none-any.whl", hash = "sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"},
-    {file = "packaging-26.3.tar.gz", hash = "sha256:94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79"},
+    {file = "packaging-26.4-py3-none-any.whl", hash = "sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"},
+    {file = "packaging-26.4.tar.gz", hash = "sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a"},
 ]
 
 [[package]]
@@ -1159,14 +1159,14 @@ diagrams = ["jinja2", "railroad-diagrams"]
 
 [[package]]
 name = "pysigma"
-version = "2.1.1"
+version = "2.2.0"
 description = "Sigma rule processing and conversion tools"
 optional = false
 python-versions = "<4.0,>=3.11"
 groups = ["main"]
 files = [
-    {file = "pysigma-2.1.1-py3-none-any.whl", hash = "sha256:468daab4d18699d49128a49983006d6bfed62ca2d53f8d6dd6052e7d82633ba8"},
-    {file = "pysigma-2.1.1.tar.gz", hash = "sha256:12226cb5c42aee8d60341a8b7d41a75cdae42ee671f9f9595aa61f1f48c71dfa"},
+    {file = "pysigma-2.2.0-py3-none-any.whl", hash = "sha256:00af2fa3ba9d2a3de26b2cddf279cf6c0c5acbee72755773681168347d15672c"},
+    {file = "pysigma-2.2.0.tar.gz", hash = "sha256:a17d88da6589473cca1d88009833935d078d2307545c14ab92747ee14ac67d60"},
 ]
 
 [package.dependencies]
@@ -1174,11 +1174,11 @@ diskcache-community = ">=5.8.5,<6.0.0"
 google-re2 = ">=1.0"
 jinja2 = ">=3.1.6,<4.0.0"
 jq = ">=1.12,<2.0"
-packaging = ">=26.3,<27.0"
+packaging = ">=26.4,<27.0"
 pyparsing = ">=3.2.5,<4.0.0"
-pyyaml = ">=6.0.3,<7.0.0"
+pyyaml = ">=6.0.4,<7.0.0"
 requests = ">=2.32.5,<3.0.0"
-types-pyyaml = ">=6.0.12.20261113,<7.0.0.0"
+types-pyyaml = ">=6.0.12.20261122,<7.0.0.0"
 
 [[package]]
 name = "pytest"
