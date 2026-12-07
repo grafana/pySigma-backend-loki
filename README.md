@@ -41,6 +41,7 @@ Unbound keyword searches that are OR'd together are converted into line filters 
 When converting rules into queries, the backend has the following optional arguments:
 
 * `add_line_filters` (boolean, default: `False`): if `True`, attempts to infer and add new line filters to queries without line filters, to [improve Loki query performance](https://grafana.com/docs/loki/latest/logql/log_queries/#line-filter-expression)
+  * Note: line filters for OR'd conditions are generated using LogQL's `or` syntax, e.g., ``|= `valueA` or `valueB` ``, which requires Loki v3.0.0 or newer. A single `or` filter is generated for up to 10 alternatives (and 1000 characters once rendered). Beyond that, the longest common substring of the alternatives is used if they are all plain strings (i.e., when `case_sensitive` is `True`), otherwise no line filter is added
 * `case_sensitive` (boolean, default: `False`): if `True`, defaults to generating case-sensitive query filters, instead of case-insensitive filters that [the Sigma specification expects](https://github.com/SigmaHQ/sigma-specification/blob/main/Sigma_specification.md#general), trading between Loki query performance and potentially missing data with unexpected casing
   * Note: if the generated query will be executed on Loki v2.8.2 or older, this argument **should** be set to `False`, as these versions of Loki may contain issues with case-insensitive filters, which cause such queries to fail to match desired data
 

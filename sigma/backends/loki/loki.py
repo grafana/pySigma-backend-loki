@@ -2,7 +2,7 @@ import copy
 import math
 import re
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from difflib import SequenceMatcher
 from enum import Enum, auto
 from re import Pattern
@@ -60,6 +60,7 @@ from yaml import dump
 from sigma.backends.loki.deferred import (
     LogQLDeferredLabelFilterExpression,
     LogQLDeferredLabelFormatExpression,
+    LogQLDeferredLineFilterOrExpression,
     LogQLDeferredOrUnboundExpression,
     LogQLDeferredType,
     LogQLDeferredUnboundCIDRExpression,
@@ -72,6 +73,7 @@ from sigma.shared import (
     escape_and_quote_re,
     quote_string_value,
     sanitize_label_key,
+    strip_implicit_wildcards,
 )
 
 Conditions = (
@@ -102,6 +104,17 @@ class LogQLLineFilterInfo(NamedTuple):
     value: str
     negated: bool
     deftype: auto
+    # Only set when deftype is LogQLDeferredType.OR: the (flattened) candidates that
+    # are OR'd together, any one of which could be present in a matching log line
+    alternatives: tuple["LogQLLineFilterInfo", ...] = ()
+
+
+# Limits on the OR'd alternatives that are introduced as a single line filter, which
+# duplicate values already in the query. Beyond these, the inferred filter would bloat the
+# query (Loki limits query length, see the partitioning below), so we fall back to the
+# (shorter, but less selective) longest common substring of the alternatives
+MAX_LINE_FILTER_ALTERNATIVES = 10
+MAX_LINE_FILTER_ALTERNATIVES_LENGTH = 1000
 
 
 class LogQLBackend(TextQueryBackend):
@@ -493,6 +506,17 @@ class LogQLBackend(TextQueryBackend):
                 regexp = (anchors.group("ext") if anchors.group("ext") else "") + anchors.group(
                     "body"
                 )
+            # Flags (e.g., from |re|i) are not part of the pattern, but the filter must
+            # respect them, otherwise it may be stricter than the query it accompanies
+            flags = SigmaRegularExpression("", flags=expr.value.flags).escape(flag_prefix=True)
+            if flags and not regexp.startswith(flags):
+                regexp = flags + regexp
+            # Leading and trailing wildcards are implicit in a line filter, so if nothing
+            # else remains, the filter would match every line and is of no use. The
+            # wildcards are only stripped when the filter is generated, so that they
+            # do not change which candidate is selected.
+            if not strip_implicit_wildcards(regexp):
+                return None
             return LogQLLineFilterInfo(
                 value=regexp,
                 negated=False,
@@ -512,7 +536,7 @@ class LogQLBackend(TextQueryBackend):
 
     def find_longest_common_string_line_filter(
         self,
-        candidates: list[LogQLLineFilterInfo | None],
+        candidates: Sequence[LogQLLineFilterInfo | None],
         log_parser: str | LogQLLogParser,
     ) -> LogQLLineFilterInfo | None:
         """Finds the longest line filter that will match all of the candidate line
@@ -569,7 +593,93 @@ class LogQLBackend(TextQueryBackend):
                 negated=False,
                 deftype=LogQLDeferredType.STR,
             )
-        return None
+        # Only reachable with a single candidate, which callers no longer pass
+        return None  # pragma: no cover
+
+    @staticmethod
+    def line_filter_length(cand: LogQLLineFilterInfo) -> int:
+        """The length of a candidate line filter, used as a proxy for how selective it
+        is. An OR is only as selective as its shortest alternative."""
+        if cand.deftype is LogQLDeferredType.OR:
+            return min(len(alt.value) for alt in cand.alternatives)
+        return len(cand.value)
+
+    def combine_or_line_filters(
+        self,
+        candidates: list[LogQLLineFilterInfo | None],
+        log_parser: str | LogQLLogParser,
+    ) -> LogQLLineFilterInfo | None:
+        """Combine the candidate line filters of an OR into a single candidate. If, for
+        *any* of the candidates, no valid line filter was generated, or it is negated, we
+        cannot ensure that the generated filter will catch every branch of the OR, and
+        must return no filter. Otherwise, each branch contributes an alternative to a
+        Loki `or` line filter, i.e., `|= `valueA` or `valueB``."""
+        alternatives: list[LogQLLineFilterInfo] = []
+        for cand in candidates:
+            if cand is None or cand.negated:
+                return None
+            # ORs nested in ORs (or ANDs) are flattened into the same list
+            for alt in cand.alternatives if cand.deftype is LogQLDeferredType.OR else (cand,):
+                if alt not in alternatives:
+                    alternatives.append(alt)
+        types = {alt.deftype for alt in alternatives}
+        # Every alternative shares the operator, which cannot be both a regular
+        # expression match (|~) and an IP match (|=)
+        if LogQLDeferredType.REGEXP in types and LogQLDeferredType.CIDR in types:
+            return None
+        if len(alternatives) <= 1:
+            return alternatives[0] if alternatives else None
+        # The length is that of the rendered filter, as quoting, escaping and the `or`
+        # separators all add to the length of the query
+        _, values = self.render_or_line_filter(alternatives)
+        if (
+            len(alternatives) <= MAX_LINE_FILTER_ALTERNATIVES
+            and sum(len(value) + len(" or ") for value in values)
+            <= MAX_LINE_FILTER_ALTERNATIVES_LENGTH
+        ):
+            return LogQLLineFilterInfo(
+                value="",
+                negated=False,
+                deftype=LogQLDeferredType.OR,
+                alternatives=tuple(alternatives),
+            )
+        # Too many (or too long) alternatives: the longest common substring of all of them is
+        # permissible as a line filter, as every alternative must contain at least it
+        return self.find_longest_common_string_line_filter(alternatives, log_parser)
+
+    @staticmethod
+    def render_or_line_filter(
+        alternatives: tuple[LogQLLineFilterInfo, ...] | list[LogQLLineFilterInfo],
+    ) -> tuple[str, list[str]]:
+        """Render the alternatives of an OR'd candidate as a line filter operator and the
+        list of quoted values that are OR'd together."""
+        if any(alt.deftype is LogQLDeferredType.REGEXP for alt in alternatives):
+            # Regular expression match: strings need escaping to be treated literally
+            return "|~", [
+                escape_and_quote_re(
+                    SigmaRegularExpression(
+                        strip_implicit_wildcards(alt.value)
+                        if alt.deftype is LogQLDeferredType.REGEXP
+                        else re.escape(alt.value)
+                    )
+                )
+                for alt in alternatives
+            ]
+        return "|=", [
+            (
+                f'ip("{alt.value}")'
+                if alt.deftype is LogQLDeferredType.CIDR
+                else quote_string_value(SigmaString(alt.value))
+            )
+            for alt in alternatives
+        ]
+
+    def build_or_line_filter(
+        self, alternatives: tuple[LogQLLineFilterInfo, ...], state: ConversionState
+    ) -> DeferredQueryExpression:
+        """Convert the alternatives of an OR'd candidate into a deferred line filter."""
+        op, values = self.render_or_line_filter(alternatives)
+        return LogQLDeferredLineFilterOrExpression(state, values, op)
 
     def generate_candidate_line_filter(
         self, cond: Conditions, log_parser: str | LogQLLogParser
@@ -584,16 +694,17 @@ class LogQLBackend(TextQueryBackend):
             candidates = [self.generate_candidate_line_filter(arg, log_parser) for arg in cond.args]
             longest = None
             for cand in candidates:
-                if cand and (longest is None or len(cand.value) > len(longest.value)):
+                if cand and (
+                    longest is None
+                    or self.line_filter_length(cand) > self.line_filter_length(longest)
+                ):
                     longest = cand
             return longest
-        # OR clauses: all of the values must be possible, so we can use the LCS of
-        # them all
+        # OR clauses: any one of the values could be present, so we need a line filter
+        # that allows each of them
         elif isinstance(cond, ConditionOR):
             candidates = [self.generate_candidate_line_filter(arg, log_parser) for arg in cond.args]
-            # The longest common substring of all the arguments is permissible as a
-            # line filter, as every candidate must contain at least that string
-            return self.find_longest_common_string_line_filter(candidates, log_parser)
+            return self.combine_or_line_filters(candidates, log_parser)
         else:  # pragma: no cover
             # The above should cover all existing Sigma classes, but just in case...
             # (Helpful for spotting ConditionNOTs that somehow got through)
@@ -728,16 +839,18 @@ class LogQLBackend(TextQueryBackend):
                             for _, cond in conditions
                         ]
                         if candidate_lfs and candidate_lfs[0] is not None:
-                            value, negated, def_type = candidate_lfs[0]
+                            value, negated, def_type, alternatives = candidate_lfs[0]
                             line_filter: DeferredQueryExpression | None = None
-                            if def_type is LogQLDeferredType.STR:
+                            if def_type is LogQLDeferredType.OR:
+                                line_filter = self.build_or_line_filter(alternatives, states[index])
+                            elif def_type is LogQLDeferredType.STR:
                                 line_filter = LogQLDeferredUnboundStrExpression(
                                     states[index],
                                     self.convert_value_str(SigmaString(value), states[index]),
                                 )
                             elif def_type is LogQLDeferredType.REGEXP:
                                 line_filter = LogQLDeferredUnboundRegexpExpression(
-                                    states[index], value
+                                    states[index], strip_implicit_wildcards(value)
                                 )
                             elif def_type is LogQLDeferredType.CIDR:
                                 line_filter = LogQLDeferredUnboundCIDRExpression(
@@ -1014,22 +1127,12 @@ class LogQLBackend(TextQueryBackend):
         if not isinstance(cond.value, SigmaRegularExpression):
             raise SigmaError("convert_condition_val_re called on non-regex value")
         # Strip outer zero-length wildcards (.*), as they are implicit in a Loki line filter
-        # Use a RE to determine if the RE starts and/or ends with .* (ignoring flags ^(?.+))
-        outer_wildcards = re.match(
-            "^(?P<flag>\\(\\?.+\\))?(?P<lead>\\.\\*)?(?P<body>.*?)(?P<trail>\\.\\*)?$",
-            str(cond.value.regexp),
-        )
-        # Ignoring optional captures, this regex resolves to ^(.*?)$ - which should
-        # capture all possible inputs, but we should check just-in-case
-        if not outer_wildcards:
-            return None  # pragma: no cover
-        if outer_wildcards.group("lead") or outer_wildcards.group("trail"):
-            if len(outer_wildcards.group("body")) > 0:
-                flag = outer_wildcards.group("flag") or ""
-                cond.value.regexp = SigmaString(flag + outer_wildcards.group("body"))
-            else:
-                # If there's no value between these wildcards, we can ignore the filter
-                return None
+        stripped = strip_implicit_wildcards(str(cond.value.regexp))
+        if not stripped:
+            # If there's no value between these wildcards, we can ignore the filter
+            return None
+        if stripped != str(cond.value.regexp):
+            cond.value.regexp = SigmaString(stripped)
         expr = LogQLDeferredUnboundStrExpression(
             state, self.convert_value_re(cond.value, state), "|~"
         )
