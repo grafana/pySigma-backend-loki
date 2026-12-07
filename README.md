@@ -36,6 +36,8 @@ Further, it contains the processing pipelines in `sigma.pipelines.loki`:
   * Note: most rules lack the `sysmon` service tag, and hence this pipeline should be used in combination with the [generic sysmon pipeline](https://github.com/SigmaHQ/pySigma-pipeline-sysmon)
 * `loki_okta_system_log`: parse the Okta System Log event json, adjusting field-names appropriately
 
+Unbound keyword searches that are OR'd together are converted into line filters that use LogQL's `or` syntax, e.g., ``|~ `(?i)valueA` or `(?i)valueB` ``, which requires Loki v3.0.0 or newer.
+
 When converting rules into queries, the backend has the following optional arguments:
 
 * `add_line_filters` (boolean, default: `False`): if `True`, attempts to infer and add new line filters to queries without line filters, to [improve Loki query performance](https://grafana.com/docs/loki/latest/logql/log_queries/#line-filter-expression)

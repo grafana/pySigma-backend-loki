@@ -132,3 +132,23 @@ def join_or_values_re(
     else:
         or_value = f"`{or_value}`"
     return or_value
+
+
+def join_or_values_line_filter(
+    exprs: list[SigmaString | SigmaRegularExpression], case_insensitive: bool
+) -> str:
+    """Join values into a single Loki line filter with `or` alternatives, e.g.,
+    `(?i)valueA` or `(?i)valueB`. The line filter operator is inherited by every
+    alternative, so each value is emitted as a regular expression, with its own
+    case sensitivity flag.
+
+    Requires Loki 3.0 or newer."""
+    alternatives = []
+    for val in exprs:
+        if isinstance(val, SigmaString):
+            regexp = re.escape(str(val))
+            if case_insensitive and not isinstance(val, SigmaCasedString):
+                regexp = f"(?i){regexp}"
+            val = SigmaRegularExpression(regexp)
+        alternatives.append(escape_and_quote_re(val))
+    return " or ".join(alternatives)
