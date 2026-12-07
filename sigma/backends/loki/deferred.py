@@ -6,7 +6,7 @@ from sigma.conversion.deferred import DeferredQueryExpression
 from sigma.types import SigmaRegularExpression, SigmaString
 
 from sigma.shared import (
-    join_or_values_re,
+    join_or_values_line_filter,
     negated_label_filter_operator,
     negated_line_filter_operator,
 )
@@ -85,7 +85,7 @@ class LogQLDeferredOrUnboundExpression(DeferredQueryExpression):
         return self
 
     def finalize_expression(self) -> str:
-        return f"{self.op} {join_or_values_re(self.exprs, self.case_insensitive)}"
+        return f"{self.op} {join_or_values_line_filter(self.exprs, self.case_insensitive)}"
 
 
 @dataclass

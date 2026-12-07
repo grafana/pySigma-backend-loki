@@ -770,7 +770,7 @@ def test_loki_or_unbound(loki_backend: LogQLBackend):
                 condition: keywords
         """
         )
-    ) == ['{job=~".+"} |~ `valueA|valueB`']
+    ) == ['{job=~".+"} |~ `valueA` or `valueB`']
 
 
 def test_loki_or_unbound_wildcard(loki_backend: LogQLBackend):
@@ -789,7 +789,7 @@ def test_loki_or_unbound_wildcard(loki_backend: LogQLBackend):
                 condition: keywords
         """
         )
-    ) == ['{job=~".+"} |~ `(?i).*valueA|valueB.*`']
+    ) == ['{job=~".+"} |~ `(?i).*valueA` or `(?i)valueB.*`']
 
 
 def test_loki_or_unbound_tilde_double_quote(loki_backend: LogQLBackend):
@@ -808,7 +808,7 @@ def test_loki_or_unbound_tilde_double_quote(loki_backend: LogQLBackend):
                 condition: keywords
         """
         )
-    ) == ['{job=~".+"} |~ "value`A|value\\"B"']
+    ) == ['{job=~".+"} |~ "value`A" or `value"B`']
 
 
 def test_loki_multi_or_unbound(loki_backend: LogQLBackend):
@@ -830,7 +830,7 @@ def test_loki_multi_or_unbound(loki_backend: LogQLBackend):
                 condition: keywordA and keywordB
         """
         )
-    ) == ['{job=~".+"} |~ `valueA|valueB` |~ `valueC|valueD`']
+    ) == ['{job=~".+"} |~ `valueA` or `valueB` |~ `valueC` or `valueD`']
 
 
 # Testing both field filters and unbound line filters

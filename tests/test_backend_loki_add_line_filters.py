@@ -720,7 +720,7 @@ def test_loki_lf_or_unbound(loki_backend: LogQLBackend):
                 condition: keywords and sel
         """
         )
-    ) == ['{job=~".+"} |~ `valueA|valueB` | logfmt | fieldA=`valueA`']
+    ) == ['{job=~".+"} |~ `valueA` or `valueB` | logfmt | fieldA=`valueA`']
 
 
 # Testing specific logsources and other Sigma features

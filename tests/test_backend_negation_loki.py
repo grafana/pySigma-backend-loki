@@ -478,7 +478,7 @@ def test_loki_not_and_unbound(loki_backend: LogQLBackend):
                 condition: not (keyword1 and keyword2)
         """
         )
-    ) == ['{job=~".+"} !~ `(?i)valueA|valueB`']
+    ) == ['{job=~".+"} !~ `(?i)valueA` or `(?i)valueB`']
 
 
 def test_loki_not_unbound_or_field(loki_backend: LogQLBackend):
