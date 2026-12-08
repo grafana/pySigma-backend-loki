@@ -40,6 +40,7 @@ modifier_sample_data: dict[str, tuple[Any, str]] = {
     "wide": ("valueA", "fieldA=~`(?i)^v\x00a\x00l\x00u\x00e\x00A\x00$`"),
     "utf16": ("valueA", "fieldA=~`(?i)^﻿v\x00a\x00l\x00u\x00e\x00A\x00$`"),
     "utf16be": ("valueA", "fieldA=~`(?i)^\x00v\x00a\x00l\x00u\x00e\x00A$`"),
+    "utf16le": ("valueA", "fieldA=~`(?i)^v\x00a\x00l\x00u\x00e\x00A\x00$`"),
     "windash": ("-foo", "fieldA=~`(?i)^\\-foo$` or fieldA=~`(?i)^/foo$`"),
     "re": (".*valueA$", "fieldA=~`.*valueA$`"),
     "i": ("valueA", "fieldA=~`(?i)valueA`"),
