@@ -1106,6 +1106,76 @@ def test_loki_unbound_or_field(loki_backend: LogQLBackend):
         )
 
 
+def test_loki_field_or_unbound(loki_backend: LogQLBackend):
+    # Previously, the field condition was silently dropped when it came first
+    with pytest.raises(SigmaFeatureNotSupportedByBackendError):
+        loki_backend.convert(
+            SigmaCollection.from_yaml(
+                """
+                title: Test
+                status: test
+                logsource:
+                    category: test_category
+                    product: test_product
+                detection:
+                    keywords:
+                        valueA
+                    sel:
+                        fieldA: valueB
+                    condition: sel or keywords
+            """
+            )
+        )
+
+
+def test_loki_and_or_unbound(loki_backend: LogQLBackend):
+    # Previously, the AND branch was silently dropped when it came first
+    for condition in ("(a and b) or c", "c or (a and b)"):
+        with pytest.raises(SigmaFeatureNotSupportedByBackendError):
+            loki_backend.convert(
+                SigmaCollection.from_yaml(
+                    f"""
+                    title: Test
+                    status: test
+                    logsource:
+                        category: test_category
+                        product: test_product
+                    detection:
+                        a:
+                            valueA
+                        b:
+                            valueB
+                        c:
+                            valueC
+                        condition: {condition}
+                """
+                )
+            )
+
+
+def test_loki_cidr_or_unbound(loki_backend: LogQLBackend):
+    # Previously, the CIDR condition was silently dropped when it came first
+    for condition in ("cidr or keywords", "keywords or cidr"):
+        with pytest.raises(SigmaFeatureNotSupportedByBackendError):
+            loki_backend.convert(
+                SigmaCollection.from_yaml(
+                    f"""
+                    title: Test
+                    status: test
+                    logsource:
+                        category: test_category
+                        product: test_product
+                    detection:
+                        cidr:
+                            '|cidr': 10.0.0.0/8
+                        keywords:
+                            valueA
+                        condition: {condition}
+                """
+                )
+            )
+
+
 def test_loki_collect_errors(loki_backend: LogQLBackend):
     loki_backend.collect_errors = True
     rules = SigmaCollection.from_yaml(

@@ -840,9 +840,9 @@ FIELDREF_RULE = """
             id="or-with-non-string-value",
         ),
         pytest.param(
-            "sel_a or keywords",
-            "{name=`audit`}",
-            id="or-with-keyword",
+            "sel_a and keywords",
+            "{name=`audit`,action=`a`}",
+            id="and-with-keyword",
         ),
         # A value that is required more than once is lifted once
         pytest.param(
