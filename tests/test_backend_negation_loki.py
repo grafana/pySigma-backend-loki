@@ -462,23 +462,26 @@ def test_loki_not_unbound_re_wildcard(loki_backend: LogQLBackend):
 
 
 def test_loki_not_and_unbound(loki_backend: LogQLBackend):
-    assert loki_backend.convert(
-        SigmaCollection.from_yaml(
+    # not (a and b) means "not a, or not b", which cannot be expressed as a single
+    # (negated) line filter, as that would mean "neither a nor b"
+    with pytest.raises(SigmaFeatureNotSupportedByBackendError, match="not"):
+        loki_backend.convert(
+            SigmaCollection.from_yaml(
+                """
+                title: test
+                status: test
+                logsource:
+                    category: test_category
+                    product: test_product
+                detection:
+                    keyword1:
+                        valueA
+                    keyword2:
+                        valueB
+                    condition: not (keyword1 and keyword2)
             """
-            title: test
-            status: test
-            logsource:
-                category: test_category
-                product: test_product
-            detection:
-                keyword1:
-                    valueA
-                keyword2:
-                    valueB
-                condition: not (keyword1 and keyword2)
-        """
+            )
         )
-    ) == ['{job=~".+"} !~ `(?i)valueA` or `(?i)valueB`']
 
 
 def test_loki_not_unbound_or_field(loki_backend: LogQLBackend):

@@ -915,8 +915,15 @@ class LogQLBackend(TextQueryBackend):
     def convert_condition_or(
         self, cond: ConditionOR, state: ConversionState
     ) -> str | DeferredQueryExpression:
-        """Implements OR'd unbounded conditions as a regex that combines the search terms
-        with |s."""
+        """Implements OR'd unbounded conditions as a single line filter that combines the
+        search terms with `or`.
+
+        An unbounded condition cannot be OR'd with anything other than other unbounded
+        string or regular expression conditions (as we cannot implement such an expression
+        in LogQL), so any other combination raises an error rather than silently dropping
+        conditions. The same applies to a negated OR of multiple unbounded conditions, which
+        is how `not (a and b)` is represented, as LogQL can only express "none of" for a
+        negated line filter, rather than "not all of"."""
         unbound_deferred_or = None
         for arg in cond.args:
             if isinstance(arg, ConditionValueExpression) and isinstance(
@@ -929,10 +936,17 @@ class LogQLBackend(TextQueryBackend):
                     if getattr(cond, "negated", False):
                         unbound_deferred_or.negate()
                 unbound_deferred_or.exprs.append(arg.value)
-            elif unbound_deferred_or is not None:
+        if unbound_deferred_or is not None:
+            if len(unbound_deferred_or.exprs) != len(cond.args):
                 raise SigmaFeatureNotSupportedByBackendError(
                     "Operator 'or' not supported by the backend for unbound conditions combined "
-                    "with field conditions",
+                    "with field conditions or other conditions",
+                    source=cond.source,
+                )
+            if getattr(cond, "negated", False) and len(unbound_deferred_or.exprs) > 1:
+                raise SigmaFeatureNotSupportedByBackendError(
+                    "Operator 'not' not supported by the backend for multiple unbound conditions "
+                    "combined with 'and'",
                     source=cond.source,
                 )
         if unbound_deferred_or is not None:
