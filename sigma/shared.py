@@ -81,6 +81,37 @@ def convert_str_to_re(
     )
 
 
+_regexp_flags_prefix = re.compile(r"^(?:\(\?[a-zA-Z]+\))+")
+
+
+def strip_implicit_wildcards(regexp: str) -> str:
+    """Strip leading and trailing zero-length wildcards (`.*`, or the lazy `.*?`) from a
+    regular expression that will be used in a Loki line filter, as line filters are not
+    anchored, and so they are implicit. Any leading flags, e.g., `(?i)`, are retained.
+
+    Returns an empty string if nothing would remain, i.e., the regular expression will
+    match every line. Anchored expressions, and "at least one" wildcards (`.+`) are
+    meaningful, and so are not stripped."""
+    flags_match = _regexp_flags_prefix.match(regexp)
+    flags = flags_match.group(0) if flags_match else ""
+    body = regexp[len(flags) :]
+    while body.startswith((".*?", ".*")):
+        body = body[3:] if body.startswith(".*?") else body[2:]
+    while True:
+        for suffix in (".*?", ".*"):
+            if body.endswith(suffix):
+                # An escaped dot, e.g., `\.*`, is a literal dot (any number of times),
+                # not a wildcard. The dot is escaped if preceded by an odd number of
+                # backslashes.
+                prefix = body[: -len(suffix)]
+                if (len(prefix) - len(prefix.rstrip("\\"))) % 2 == 0:
+                    body = prefix
+                    break
+        else:
+            break
+    return flags + body if body else ""
+
+
 def escape_and_quote_re(r: SigmaRegularExpression, flag_prefix=True) -> str:
     """LogQL does not require any additional escaping for regular expressions if we
     can use the tilde character"""
@@ -150,5 +181,12 @@ def join_or_values_line_filter(
             if case_insensitive and not isinstance(val, SigmaCasedString):
                 regexp = f"(?i){regexp}"
             val = SigmaRegularExpression(regexp)
+        else:
+            # Line filters are not anchored, so leading and trailing wildcards are
+            # implicit. If that is all there is, the alternative matches every line, so we
+            # leave it as is.
+            regexp = strip_implicit_wildcards(str(val.regexp))
+            if regexp:
+                val = SigmaRegularExpression(regexp, flags=val.flags)
         alternatives.append(escape_and_quote_re(val))
     return " or ".join(alternatives)

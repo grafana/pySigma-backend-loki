@@ -19,6 +19,7 @@ class LogQLDeferredType:
     CIDR = auto()
     REGEXP = auto()
     OR_STR = auto()
+    OR = auto()
     FIELD_REF = auto()
 
 
@@ -70,6 +71,23 @@ class LogQLDeferredUnboundRegexpExpression(DeferredQueryExpression):
         else:
             value = f"`{self.regexp}`"
         return f"{self.op} {value}"
+
+
+@dataclass
+class LogQLDeferredLineFilterOrExpression(DeferredQueryExpression):
+    """'Defer' OR'd matching of several, already quoted, line filter values to pipelined
+    command **BEFORE** main search expression. Every value shares the operator, e.g.,
+    `|= `valueA` or `valueB``. Requires Loki 3.0 or newer."""
+
+    values: list[str]
+    op: str = "|="  # default to matching
+
+    def negate(self) -> Self:
+        self.op = negated_line_filter_operator[self.op]
+        return self
+
+    def finalize_expression(self) -> str:
+        return f"{self.op} {' or '.join(self.values)}"
 
 
 @dataclass

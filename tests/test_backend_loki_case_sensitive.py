@@ -789,7 +789,7 @@ def test_loki_or_unbound_wildcard(loki_backend: LogQLBackend):
                 condition: keywords
         """
         )
-    ) == ['{job=~".+"} |~ `(?i).*valueA` or `(?i)valueB.*`']
+    ) == ['{job=~".+"} |~ `(?i)valueA` or `(?i)valueB`']
 
 
 def test_loki_or_unbound_tilde_double_quote(loki_backend: LogQLBackend):

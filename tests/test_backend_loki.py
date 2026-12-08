@@ -625,6 +625,52 @@ def test_loki_unbound_re_wildcard_no_strip(loki_backend: LogQLBackend):
     ) == ['{job=~".+"} |~ `^.*value.*$`']
 
 
+def test_loki_unbound_re_escaped_dot_no_strip(loki_backend: LogQLBackend):
+    """
+    Test that an escaped dot followed by a star (zero or more literal dots) is not
+    mistaken for a wildcard.
+    """
+    assert loki_backend.convert(
+        SigmaCollection.from_yaml(
+            """
+            title: test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                keywords:
+                    '|re': 'value\\.*'
+                condition: keywords
+        """
+        )
+    ) == ['{job=~".+"} |~ `value\\.*`']
+
+
+def test_loki_or_unbound_re_wildcard_strip(loki_backend: LogQLBackend):
+    """
+    Test that unbound regular expressions in an OR have their leading/trailing
+    wildcards stripped, but retain their flags.
+    """
+    assert loki_backend.convert(
+        SigmaCollection.from_yaml(
+            """
+            title: test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                keywords:
+                    - '|re|i': '.*valueA.*'
+                    - '|re': '.*valueB'
+                    - '|re': '^.*valueC.*$'
+                condition: keywords
+        """
+        )
+    ) == ['{job=~".+"} |~ `(?i)valueA` or `valueB` or `^.*valueC.*$`']
+
+
 def test_loki_unbound_re_at_least_one_no_strip(loki_backend: LogQLBackend):
     """
     Test that "at least one" wildcards are also not stripped (since line filters do
@@ -740,7 +786,7 @@ def test_loki_or_unbound_wildcard(loki_backend: LogQLBackend):
                 condition: keywords
         """
         )
-    ) == ['{job=~".+"} |~ `(?i).*valueA` or `(?i)valueB.*`']
+    ) == ['{job=~".+"} |~ `(?i)valueA` or `(?i)valueB`']
 
 
 def test_loki_or_unbound_tilde_double_quote(loki_backend: LogQLBackend):

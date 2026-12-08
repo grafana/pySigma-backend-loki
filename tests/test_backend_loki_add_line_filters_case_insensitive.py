@@ -166,7 +166,9 @@ def test_loki_lf_or_expression(loki_backend: LogQLBackend):
                 condition: 1 of sel*
         """
         )
-    ) == ['{job=~".+"} | logfmt | fieldA=~`(?i)^valueA$` or fieldB=~`(?i)^valueB$`']
+    ) == [
+        '{job=~".+"} |~ `(?i)valueA` or `(?i)valueB` | logfmt | fieldA=~`(?i)^valueA$` or fieldB=~`(?i)^valueB$`'
+    ]
 
 
 def test_loki_lf_not_or_expression(loki_backend: LogQLBackend):
@@ -208,7 +210,8 @@ def test_loki_lf_or_no_filter_expression(loki_backend: LogQLBackend):
         )
     ) == [
         (
-            '{job=~"eventlog|winlog|windows|fluentbit.*"} | json | aaaa=~`(?i)^bbbb$` '
+            '{job=~"eventlog|winlog|windows|fluentbit.*"} |~ `(?i)bbbb` or `(?i)dddd` | json | '
+            "aaaa=~`(?i)^bbbb$` "
             "or cccc=~`(?i)^dddd$`"
         )
     ]
@@ -236,7 +239,8 @@ def test_loki_lf_and_or_expression(loki_backend: LogQLBackend):
         )
     ) == [
         (
-            '{job=~".+"} | logfmt | (fieldA=~`(?i)^valueA1$` or fieldA=~`(?i)^valueA2$`) and '
+            '{job=~".+"} |~ `(?i)valueA1` or `(?i)valueA2` | logfmt | '
+            "(fieldA=~`(?i)^valueA1$` or fieldA=~`(?i)^valueA2$`) and "
             "(fieldB=~`(?i)^valueB1$` or fieldB=~`(?i)^valueB2$`)"
         )
     ]
@@ -263,7 +267,8 @@ def test_loki_lf_or_and_expression(loki_backend: LogQLBackend):
         )
     ) == [
         (
-            '{job=~".+"} | logfmt | fieldA=~`(?i)^valueA1$` and fieldB=~`(?i)^valueB1$` or '
+            '{job=~".+"} |~ `(?i)valueA1` or `(?i)valueA2` | logfmt | '
+            "fieldA=~`(?i)^valueA1$` and fieldB=~`(?i)^valueB1$` or "
             "fieldA=~`(?i)^valueA2$` and fieldB=~`(?i)^valueB2$`"
         )
     ]
@@ -290,7 +295,8 @@ def test_loki_lf_in_expression(loki_backend: LogQLBackend):
         )
     ) == [
         (
-            '{job=~".+"} | logfmt | fieldA=~`(?i)^valueA$` or fieldA=~`(?i)^valueB$` '
+            '{job=~".+"} |~ `(?i)valueA` or `(?i)valueB` or `(?i)valueC` | logfmt | '
+            "fieldA=~`(?i)^valueA$` or fieldA=~`(?i)^valueB$` "
             "or fieldA=~`(?i)^valueC$`"
         )
     ]
@@ -337,7 +343,7 @@ def test_loki_lf_all_contains_query(loki_backend: LogQLBackend):
         )
     ) == [
         (
-            '{job=~".+"} |~ `(?i).*valueA.*` | logfmt | fieldA=~`(?i).*valueA.*` '
+            '{job=~".+"} |~ `(?i)valueA` | logfmt | fieldA=~`(?i).*valueA.*` '
             "and fieldA=~`(?i).*valueB.*`"
         )
     ]
@@ -396,7 +402,7 @@ def test_loki_lf_wildcard_multi(loki_backend: LogQLBackend):
                 condition: sel
         """
         )
-    ) == ['{job=~".+"} |~ `(?i)value.*` | logfmt | fieldA=~`(?i)^value.*`']
+    ) == ['{job=~".+"} |~ `(?i)value` | logfmt | fieldA=~`(?i)^value.*`']
 
 
 # Wildcarded searches may include other regex metacharacters -
@@ -494,7 +500,7 @@ def test_loki_lf_field_startswith(loki_backend: LogQLBackend):
                 condition: sel
         """
         )
-    ) == ['{job=~".+"} |~ `(?i)foo.*` | logfmt | fieldA=~`(?i)^foo.*`']
+    ) == ['{job=~".+"} |~ `(?i)foo` | logfmt | fieldA=~`(?i)^foo.*`']
 
 
 def test_loki_lf_field_endswith(loki_backend: LogQLBackend):
@@ -512,7 +518,7 @@ def test_loki_lf_field_endswith(loki_backend: LogQLBackend):
                 condition: sel
         """
         )
-    ) == ['{job=~".+"} |~ `(?i).*bar` | logfmt | fieldA=~`(?i).*bar$`']
+    ) == ['{job=~".+"} |~ `(?i)bar` | logfmt | fieldA=~`(?i).*bar$`']
 
 
 def test_loki_lf_field_contains(loki_backend: LogQLBackend):
@@ -530,7 +536,7 @@ def test_loki_lf_field_contains(loki_backend: LogQLBackend):
                 condition: sel
         """
         )
-    ) == ['{job=~".+"} |~ `(?i).*ooba.*` | logfmt | fieldA=~`(?i).*ooba.*`']
+    ) == ['{job=~".+"} |~ `(?i)ooba` | logfmt | fieldA=~`(?i).*ooba.*`']
 
 
 def test_loki_lf_cidr_query(loki_backend: LogQLBackend):
@@ -820,3 +826,59 @@ def test_loki_lf_very_long_query_or_right_filters(loki_backend: LogQLBackend):
         re.match("|= `field([AB])=value\1{4000}` | .* | field\1=~`(\\?i)value\1{4000}`", q)
         for q in test
     )
+
+
+# In case-insensitive mode, every string is a regular expression by the time line filters are
+# inferred, so ORs of strings produce OR'd regular expressions
+@pytest.mark.parametrize(
+    ("detection", "expected"),
+    [
+        pytest.param(
+            """
+                sel1:
+                    fieldA: valueA
+                    fieldB: valueBvalueB
+                sel2:
+                    fieldC: valueC
+                condition: 1 of sel*
+            """,
+            '{job=~".+"} |~ `(?i)valueBvalueB` or `(?i)valueC` | logfmt | '
+            "fieldA=~`(?i)^valueA$` and fieldB=~`(?i)^valueBvalueB$` or fieldC=~`(?i)^valueC$`",
+            id="strings",
+        ),
+        pytest.param(
+            """
+                sel1:
+                    fieldA|cidr: 10.0.0.0/8
+                sel2:
+                    fieldB|cidr: 192.168.0.0/16
+                condition: 1 of sel*
+            """,
+            '{job=~".+"} |= ip("10.0.0.0/8") or ip("192.168.0.0/16") | logfmt | '
+            'fieldA=ip("10.0.0.0/8") or fieldB=ip("192.168.0.0/16")',
+            id="cidrs",
+        ),
+        pytest.param(
+            """
+                sel1:
+                    fieldA: valueA
+                sel2:
+                    fieldB|cidr: 10.0.0.0/8
+                condition: 1 of sel*
+            """,
+            '{job=~".+"} | logfmt | fieldA=~`(?i)^valueA$` or fieldB=ip("10.0.0.0/8")',
+            id="regex_and_cidr",
+        ),
+    ],
+)
+def test_loki_lf_or_alternatives(loki_backend: LogQLBackend, detection: str, expected: str):
+    yaml = f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+{detection}
+            """
+    assert loki_backend.convert(SigmaCollection.from_yaml(yaml)) == [expected]

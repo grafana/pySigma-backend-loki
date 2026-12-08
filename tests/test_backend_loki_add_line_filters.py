@@ -173,7 +173,9 @@ def test_loki_lf_or_expression(loki_backend: LogQLBackend):
                 condition: 1 of sel*
         """
         )
-    ) == ['{job=~".+"} |= `=value` | logfmt | fieldA=`valueA` or fieldB=`valueB`']
+    ) == [
+        '{job=~".+"} |= `fieldA=valueA` or `fieldB=valueB` | logfmt | fieldA=`valueA` or fieldB=`valueB`'
+    ]
 
 
 def test_loki_lf_not_or_expression(loki_backend: LogQLBackend):
@@ -213,7 +215,9 @@ def test_loki_lf_or_no_filter_expression(loki_backend: LogQLBackend):
                 condition: 1 of sel*
         """
         )
-    ) == ['{job=~"eventlog|winlog|windows|fluentbit.*"} | json | aaaa=`bbbb` or cccc=`dddd`']
+    ) == [
+        '{job=~"eventlog|winlog|windows|fluentbit.*"} |= `bbbb` or `dddd` | json | aaaa=`bbbb` or cccc=`dddd`'
+    ]
 
 
 def test_loki_lf_and_or_expression(loki_backend: LogQLBackend):
@@ -238,7 +242,8 @@ def test_loki_lf_and_or_expression(loki_backend: LogQLBackend):
         )
     ) == [
         (
-            '{job=~".+"} |= `fieldA=valueA` | logfmt | (fieldA=`valueA1` or fieldA=`valueA2`) and '
+            '{job=~".+"} |= `fieldA=valueA1` or `fieldA=valueA2` | logfmt | '
+            "(fieldA=`valueA1` or fieldA=`valueA2`) and "
             "(fieldB=`valueB1` or fieldB=`valueB2`)"
         )
     ]
@@ -265,7 +270,8 @@ def test_loki_lf_or_and_expression(loki_backend: LogQLBackend):
         )
     ) == [
         (
-            '{job=~".+"} |= `fieldA=valueA` | logfmt | fieldA=`valueA1` and fieldB=`valueB1` or '
+            '{job=~".+"} |= `fieldA=valueA1` or `fieldA=valueA2` | logfmt | '
+            "fieldA=`valueA1` and fieldB=`valueB1` or "
             "fieldA=`valueA2` and fieldB=`valueB2`"
         )
     ]
@@ -292,7 +298,8 @@ def test_loki_lf_in_expression(loki_backend: LogQLBackend):
         )
     ) == [
         (
-            '{job=~".+"} |= `fieldA=value` | logfmt | fieldA=`valueA` or fieldA=`valueB` '
+            '{job=~".+"} |= `fieldA=valueA` or `fieldA=valueB` or `fieldA=valueC` | logfmt | '
+            "fieldA=`valueA` or fieldA=`valueB` "
             "or fieldA=`valueC`"
         )
     ]
@@ -337,7 +344,7 @@ def test_loki_lf_all_contains_query(loki_backend: LogQLBackend):
         )
     ) == [
         (
-            '{job=~".+"} |~ `(?i).*valueA.*` | logfmt | fieldA=~`(?i).*valueA.*` '
+            '{job=~".+"} |~ `(?i)valueA` | logfmt | fieldA=~`(?i).*valueA.*` '
             "and fieldA=~`(?i).*valueB.*`"
         )
     ]
@@ -396,7 +403,7 @@ def test_loki_lf_wildcard_multi(loki_backend: LogQLBackend):
                 condition: sel
         """
         )
-    ) == ['{job=~".+"} |~ `(?i)value.*` | logfmt | fieldA=~`(?i)^value.*`']
+    ) == ['{job=~".+"} |~ `(?i)value` | logfmt | fieldA=~`(?i)^value.*`']
 
 
 # Wildcarded searches may include other regex metacharacters -
@@ -494,7 +501,7 @@ def test_loki_lf_field_startswith(loki_backend: LogQLBackend):
                 condition: sel
         """
         )
-    ) == ['{job=~".+"} |~ `(?i)foo.*` | logfmt | fieldA=~`(?i)^foo.*`']
+    ) == ['{job=~".+"} |~ `(?i)foo` | logfmt | fieldA=~`(?i)^foo.*`']
 
 
 def test_loki_lf_field_endswith(loki_backend: LogQLBackend):
@@ -512,7 +519,7 @@ def test_loki_lf_field_endswith(loki_backend: LogQLBackend):
                 condition: sel
         """
         )
-    ) == ['{job=~".+"} |~ `(?i).*bar` | logfmt | fieldA=~`(?i).*bar$`']
+    ) == ['{job=~".+"} |~ `(?i)bar` | logfmt | fieldA=~`(?i).*bar$`']
 
 
 def test_loki_lf_field_contains(loki_backend: LogQLBackend):
@@ -530,7 +537,7 @@ def test_loki_lf_field_contains(loki_backend: LogQLBackend):
                 condition: sel
         """
         )
-    ) == ['{job=~".+"} |~ `(?i).*ooba.*` | logfmt | fieldA=~`(?i).*ooba.*`']
+    ) == ['{job=~".+"} |~ `(?i)ooba` | logfmt | fieldA=~`(?i).*ooba.*`']
 
 
 def test_loki_lf_cidr_query(loki_backend: LogQLBackend):
@@ -810,6 +817,341 @@ def test_loki_lf_very_long_query_or_right_filters(loki_backend: LogQLBackend):
     assert len(test) > 1 and all(
         re.match("|= `field([AB])=value\1{4000}` | .* | field\1=`value\1{4000}`", q) for q in test
     )
+
+
+# OR'd conditions are introduced as a single Loki `or` line filter, with one alternative per
+# branch, whenever every branch can be turned into a line filter
+@pytest.mark.parametrize(
+    ("detection", "expected"),
+    [
+        pytest.param(
+            """
+                sel1:
+                    fieldA: [valueA, valueB]
+                sel2:
+                    fieldB: valueC
+                condition: 1 of sel*
+            """,
+            '{job=~".+"} |= `fieldA=valueA` or `fieldA=valueB` or `fieldB=valueC` | logfmt | '
+            "fieldA=`valueA` or fieldA=`valueB` or fieldB=`valueC`",
+            id="strings",
+        ),
+        pytest.param(
+            """
+                sel1:
+                    fieldA: valueA
+                sel2:
+                    fieldB|re: 'val+ue'
+                condition: 1 of sel*
+            """,
+            '{job=~".+"} |~ `fieldA=valueA` or `val+ue` | logfmt | fieldA=`valueA` or '
+            "fieldB=~`val+ue`",
+            id="string_and_regex",
+        ),
+        pytest.param(
+            """
+                sel1:
+                    fieldA|cidr: 10.0.0.0/8
+                sel2:
+                    fieldB|cidr: 192.168.0.0/16
+                condition: 1 of sel*
+            """,
+            '{job=~".+"} |= ip("10.0.0.0/8") or ip("192.168.0.0/16") | logfmt | '
+            'fieldA=ip("10.0.0.0/8") or fieldB=ip("192.168.0.0/16")',
+            id="cidrs",
+        ),
+        pytest.param(
+            """
+                sel1:
+                    fieldA: valueA
+                sel2:
+                    fieldB|cidr: 10.0.0.0/8
+                condition: 1 of sel*
+            """,
+            '{job=~".+"} |= `fieldA=valueA` or ip("10.0.0.0/8") | logfmt | fieldA=`valueA` or '
+            'fieldB=ip("10.0.0.0/8")',
+            id="string_and_cidr",
+        ),
+        pytest.param(
+            """
+                sel1:
+                    fieldA: valueA
+                    fieldB: valueBvalueB
+                sel2:
+                    fieldC: valueC
+                condition: 1 of sel*
+            """,
+            '{job=~".+"} |= `fieldB=valueBvalueB` or `fieldC=valueC` | logfmt | '
+            "fieldA=`valueA` and fieldB=`valueBvalueB` or fieldC=`valueC`",
+            id="longest_candidate_of_and_branch",
+        ),
+        pytest.param(
+            """
+                sel1:
+                    fieldA: [valueA, valueB]
+                sel2:
+                    fieldB: valueC
+                condition: sel1 or sel2
+            """,
+            '{job=~".+"} |= `fieldA=valueA` or `fieldA=valueB` or `fieldB=valueC` | logfmt | '
+            "fieldA=`valueA` or fieldA=`valueB` or fieldB=`valueC`",
+            id="nested_or_is_flattened",
+        ),
+    ],
+)
+def test_loki_lf_or_alternatives(loki_backend: LogQLBackend, detection: str, expected: str):
+    yaml = f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+{detection}
+            """
+    assert loki_backend.convert(SigmaCollection.from_yaml(yaml)) == [expected]
+
+
+# If any branch cannot be turned into a line filter, the OR must not be filtered at all, as
+# a line only matching that branch would be dropped
+@pytest.mark.parametrize(
+    ("detection", "expected"),
+    [
+        pytest.param(
+            """
+                sel1:
+                    fieldA: valueA
+                sel2:
+                    fieldB: valueB
+                condition: sel1 or not sel2
+            """,
+            '{job=~".+"} | logfmt | fieldA=`valueA` or fieldB!=`valueB`',
+            id="negated_branch",
+        ),
+        pytest.param(
+            """
+                sel1:
+                    fieldA|re: 'val+ue'
+                sel2:
+                    fieldB|cidr: 10.0.0.0/8
+                condition: sel1 or sel2
+            """,
+            '{job=~".+"} | logfmt | fieldA=~`val+ue` or fieldB=ip("10.0.0.0/8")',
+            id="regex_and_cidr",
+        ),
+    ],
+)
+def test_loki_lf_or_no_alternatives(loki_backend: LogQLBackend, detection: str, expected: str):
+    yaml = f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+{detection}
+            """
+    assert loki_backend.convert(SigmaCollection.from_yaml(yaml)) == [expected]
+
+
+# Too many alternatives would duplicate most of the query, so the longest common substring
+# is used instead
+@pytest.mark.parametrize(("count", "or_filter"), [(10, True), (11, False)])
+def test_loki_lf_or_too_many_alternatives(loki_backend: LogQLBackend, count: int, or_filter: bool):
+    values = [f"value{i:02d}" for i in range(count)]
+    yaml = f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA: [{", ".join(values)}]
+                condition: sel
+            """
+    test = loki_backend.convert(SigmaCollection.from_yaml(yaml))
+    expected = " or ".join(f"`fieldA={v}`" for v in values) if or_filter else "`fieldA=value`"
+    assert test == [
+        f'{{job=~".+"}} |= {expected} | logfmt | ' + " or ".join(f"fieldA=`{v}`" for v in values)
+    ]
+
+
+# Outside of logfmt, no field name is included in the filter, so the alternatives may have no
+# common substring at all, in which case no line filter can be introduced
+def test_loki_lf_or_too_many_alternatives_no_common_substring(loki_backend: LogQLBackend):
+    values = [chr(ord("a") + i) * 4 for i in range(11)]
+    yaml = f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: windows
+            detection:
+                sel:
+                    fieldA: [{", ".join(values)}]
+                condition: sel
+            """
+    assert loki_backend.convert(SigmaCollection.from_yaml(yaml)) == [
+        '{job=~"eventlog|winlog|windows|fluentbit.*"} | json | '
+        + " or ".join(f"fieldA=`{v}`" for v in values)
+    ]
+
+
+# The length limit applies to the rendered filter, so quoting and the `or` separators count
+@pytest.mark.parametrize(("length", "or_filter"), [(80, True), (90, False)])
+def test_loki_lf_or_rendered_length(loki_backend: LogQLBackend, length: int, or_filter: bool):
+    values = [f"{'x' * length}{i}" for i in range(10)]
+    yaml = f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA: [{", ".join(values)}]
+                condition: sel
+            """
+    expected = (
+        " or ".join(f"`fieldA={v}`" for v in values) if or_filter else f"`fieldA={'x' * length}`"
+    )
+    assert loki_backend.convert(SigmaCollection.from_yaml(yaml)) == [
+        f'{{job=~".+"}} |= {expected} | logfmt | ' + " or ".join(f"fieldA=`{v}`" for v in values)
+    ]
+
+
+# Likewise, long alternatives would bloat the query
+def test_loki_lf_or_too_long_alternatives(loki_backend: LogQLBackend):
+    yaml = f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA: [value{"A" * 500}, value{"B" * 500}]
+                condition: sel
+            """
+    test = loki_backend.convert(SigmaCollection.from_yaml(yaml))
+    assert test == [
+        (
+            '{job=~".+"} |= `fieldA=value` | logfmt | '
+            f"fieldA=`value{'A' * 500}` or fieldA=`value{'B' * 500}`"
+        )
+    ]
+
+
+# Leading and trailing wildcards are implicit in line filters, so they are not inferred
+@pytest.mark.parametrize(
+    ("field_expr", "expected"),
+    [
+        pytest.param(
+            "fieldA|contains: valueA",
+            '{job=~".+"} |~ `(?i)valueA` | logfmt | fieldA=~`(?i).*valueA.*`',
+            id="contains",
+        ),
+        pytest.param(
+            "fieldA|re: '^.*valueA.*$'",
+            '{job=~".+"} |~ `valueA` | logfmt | fieldA=~`^.*valueA.*$`',
+            id="anchored_regex",
+        ),
+        pytest.param(
+            "fieldA|re: '.*'",
+            '{job=~".+"} | logfmt | fieldA=~`.*`',
+            id="only_wildcard",
+        ),
+        pytest.param(
+            "fieldA|re: '^.*$'",
+            '{job=~".+"} | logfmt | fieldA=~`^.*$`',
+            id="anchored_only_wildcard",
+        ),
+    ],
+)
+def test_loki_lf_strips_implicit_wildcards(
+    loki_backend: LogQLBackend, field_expr: str, expected: str
+):
+    yaml = f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    {field_expr}
+                condition: sel
+            """
+    assert loki_backend.convert(SigmaCollection.from_yaml(yaml)) == [expected]
+
+
+# Regular expression flags (e.g., |re|i) must be retained by line filters, otherwise they
+# would be stricter than the query they accompany, and drop valid hits
+@pytest.mark.parametrize(
+    ("detection", "expected"),
+    [
+        pytest.param(
+            """
+                sel:
+                    fieldA|re|i: Foo
+                condition: sel
+            """,
+            '{job=~".+"} |~ `(?i)Foo` | logfmt | fieldA=~`(?i)Foo`',
+            id="single",
+        ),
+        pytest.param(
+            """
+                sel:
+                    fieldA|re|i|s: Foo
+                condition: sel
+            """,
+            '{job=~".+"} |~ `(?is)Foo` | logfmt | fieldA=~`(?is)Foo`',
+            id="multiple_flags",
+        ),
+        pytest.param(
+            """
+                sel:
+                    fieldA|re|i: .*Foo.*
+                condition: sel
+            """,
+            '{job=~".+"} |~ `(?i)Foo` | logfmt | fieldA=~`(?i).*Foo.*`',
+            id="with_wildcards",
+        ),
+        pytest.param(
+            """
+                sel:
+                    fieldA|re|i: FooBar
+                    fieldB: x
+                condition: sel
+            """,
+            '{job=~".+"} |~ `(?i)FooBar` | logfmt | fieldA=~`(?i)FooBar` and fieldB=`x`',
+            id="and",
+        ),
+        pytest.param(
+            """
+                sel1:
+                    fieldA: x
+                sel2:
+                    fieldB|re|i: Foo
+                condition: 1 of sel*
+            """,
+            '{job=~".+"} |~ `fieldA=x` or `(?i)Foo` | logfmt | fieldA=`x` or fieldB=~`(?i)Foo`',
+            id="or",
+        ),
+    ],
+)
+def test_loki_lf_regex_flags(loki_backend: LogQLBackend, detection: str, expected: str):
+    yaml = f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+{detection}
+            """
+    assert loki_backend.convert(SigmaCollection.from_yaml(yaml)) == [expected]
 
 
 # A negative line filter drops every line containing the pattern *anywhere*, not just
