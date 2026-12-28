@@ -417,14 +417,14 @@ files = [
 
 [[package]]
 name = "filelock"
-version = "4.6.2"
+version = "4.7.0"
 description = "A platform independent file lock."
 optional = false
 python-versions = ">=3.11"
 groups = ["dev"]
 files = [
-    {file = "filelock-4.6.2-py3-none-any.whl", hash = "sha256:115d34506566898db8d5ff1e2a09a7a5714442ba3e85c9865bd8fa77d7ce3a05"},
-    {file = "filelock-4.6.2.tar.gz", hash = "sha256:0b1f2853ba8e2497316a5c8df19f02c2d658d3c4374a24206a5c8a0b071f874a"},
+    {file = "filelock-4.7.0-py3-none-any.whl", hash = "sha256:4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b"},
+    {file = "filelock-4.7.0.tar.gz", hash = "sha256:e8bd243a446fc6d5b72beaf66ea9c8fe861b9c9282cd22866c41e9899182c076"},
 ]
 
 [[package]]
@@ -1129,14 +1129,14 @@ files = [
 
 [[package]]
 name = "pygments"
-version = "2.21.0"
+version = "2.21.1"
 description = "Pygments is a syntax highlighting package written in Python."
 optional = false
 python-versions = ">=3.9"
 groups = ["dev"]
 files = [
-    {file = "pygments-2.21.0-py3-none-any.whl", hash = "sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9"},
-    {file = "pygments-2.21.0.tar.gz", hash = "sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c"},
+    {file = "pygments-2.21.1-py3-none-any.whl", hash = "sha256:25abec17e464ad42ce80606a0f2f9d9097c59868e168ec41f28620c1d74f15e6"},
+    {file = "pygments-2.21.1.tar.gz", hash = "sha256:53c6f74de0141a082ac434e208b3f467b4698804b75b40e5e1570f331b04243d"},
 ]
 
 [package.extras]
@@ -1376,14 +1376,14 @@ files = [
 
 [[package]]
 name = "types-pyyaml"
-version = "6.0.12.20261217"
+version = "6.0.12.20261223"
 description = "Typing stubs for PyYAML"
 optional = false
 python-versions = ">=3.10"
 groups = ["main", "dev"]
 files = [
-    {file = "types_pyyaml-6.0.12.20261217-py3-none-any.whl", hash = "sha256:046572601c2bbc19561b8dbc9f9c1fdc3e8c560230f9b36f10c1dcc00e50731d"},
-    {file = "types_pyyaml-6.0.12.20261217.tar.gz", hash = "sha256:34474947c7dde601b2afef65857add97b9abd5a3f22b84b57202aa5449db892f"},
+    {file = "types_pyyaml-6.0.12.20261223-py3-none-any.whl", hash = "sha256:44e1b677c9ef8ef5aec744fcba218e7dc44e3d950ada971fdcbe447f617b46be"},
+    {file = "types_pyyaml-6.0.12.20261223.tar.gz", hash = "sha256:f5aaa733554cdeaa0095d8a4681ac931c11b5966a0f97341f99c94e4a6f4e640"},
 ]
 
 [[package]]
