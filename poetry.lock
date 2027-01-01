@@ -1376,14 +1376,14 @@ files = [
 
 [[package]]
 name = "types-pyyaml"
-version = "6.0.12.20261217"
+version = "6.0.12.20261226"
 description = "Typing stubs for PyYAML"
 optional = false
 python-versions = ">=3.10"
 groups = ["main", "dev"]
 files = [
-    {file = "types_pyyaml-6.0.12.20261217-py3-none-any.whl", hash = "sha256:046572601c2bbc19561b8dbc9f9c1fdc3e8c560230f9b36f10c1dcc00e50731d"},
-    {file = "types_pyyaml-6.0.12.20261217.tar.gz", hash = "sha256:34474947c7dde601b2afef65857add97b9abd5a3f22b84b57202aa5449db892f"},
+    {file = "types_pyyaml-6.0.12.20261226-py3-none-any.whl", hash = "sha256:2d7464f60c2ebd63502e8498f3d5dd04c5eb36b22bf2610855ca9a73ed5809c3"},
+    {file = "types_pyyaml-6.0.12.20261226.tar.gz", hash = "sha256:bc72ae110960900c6538e9c1e734d8a79f322479984ed85a1dbd4e0198da20b1"},
 ]
 
 [[package]]
