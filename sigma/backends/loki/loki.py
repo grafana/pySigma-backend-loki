@@ -372,6 +372,10 @@ class LogQLBackend(TextQueryBackend):
         self.grafana_contact_point = grafana_contact_point
         self.loki_group_by_field = loki_group_by_field
 
+        # Queries as produced before applying the output format, for use by correlation rules
+        self._embedded_query: str = ""
+        self._embedded_queries: list[str] = []
+
     # Loki-specific functions
 
     def select_log_parser(self, rule: SigmaRule) -> str | LogQLLogParser:
@@ -813,6 +817,8 @@ class LogQLBackend(TextQueryBackend):
             ]
             shortened_conditions: list[tuple[int, Conditions]] = []
             finalized_queries: list[str | DeferredQueryExpression] = []
+            # The queries as referenced by correlation rules, before any output format is applied
+            embedded_queries: list[str | DeferredQueryExpression] = []
 
             threshold_length = 4096  # 80% of Loki limit (5120) due to query expansion
             while not attempted_conversion or attempt_shortening:
@@ -871,6 +877,7 @@ class LogQLBackend(TextQueryBackend):
                         if len(final_query) < threshold_length:
                             # If the query is within the threshold length, all is well
                             finalized_queries.append(final_query)
+                            embedded_queries.append(self._embedded_query)
                         elif not attempted_conversion:
                             # If this is the first pass, try to shorten the condition
                             shortened_conditions.extend(
@@ -884,10 +891,14 @@ class LogQLBackend(TextQueryBackend):
                         else:
                             # Otherwise, produce the query anyway
                             finalized_queries.append(final_query)
+                            embedded_queries.append(self._embedded_query)
                     else:
                         finalized_queries.append(final_query)
+                        embedded_queries.append(self._embedded_query)
                 attempted_conversion = True
-            rule.set_conversion_result(finalized_queries)
+            rule.set_conversion_result(
+                embedded_queries if rule._backreferences else finalized_queries
+            )
             rule.set_conversion_states(states)
             if rule._output:
                 return finalized_queries
@@ -1486,11 +1497,29 @@ class LogQLBackend(TextQueryBackend):
                 query = f'{query} | line_format "{line_fmt_fields}"'
             # Select an appropriate source based on the logsource
             query = f"{self.select_log_stream(rule)} {query}"
+            self._embedded_query = query
             return super().finalize_query(rule, query, index, state, output_format)
         elif isinstance(rule, SigmaCorrelationRule):
+            self._embedded_queries.append(query)
             return super().finalize_query(rule, query, index, state, output_format)
         else:
             raise NotImplementedError("Rule type is not supported by backend.")
+
+    def convert_correlation_rule(
+        self,
+        rule: SigmaCorrelationRule,
+        output_format: str | None = None,
+        method: str | None = None,
+        callback: Any = None,
+    ) -> list[Any]:
+        """Convert a correlation rule. Correlation rules that are referenced by another
+        correlation rule must keep their plain metric query as conversion result, rather than
+        the output format specific finalization of it (e.g. a ruler alert)."""
+        self._embedded_queries = []
+        result = super().convert_correlation_rule(rule, output_format, method, callback)
+        if rule._backreferences:
+            rule.set_conversion_result(self._embedded_queries)
+        return result
 
     def finalize_query_default(
         self, rule: SigmaRule, query: str, index: int, state: ConversionState
@@ -1501,15 +1530,21 @@ class LogQLBackend(TextQueryBackend):
         return list(queries)
 
     def finalize_query_ruler(
-        self, rule: SigmaRule, query: str, index: int, state: ConversionState
+        self, rule: SigmaRule | SigmaCorrelationRule, query: str, index: int, state: ConversionState
     ) -> dict[str, Any]:
         """Use information from the Sigma rule to produce human readable information for
         an alert."""
         alert = self.field_replace_pattern.sub("_", rule.title).strip("_")
+        # A correlation rule's query is already a metric query that includes its condition
+        expr = (
+            query
+            if isinstance(rule, SigmaCorrelationRule)
+            else f"sum(count_over_time({query} [1m])) or vector(0) > 0"
+        )
         ruler = {
             "alert": alert,
             "annotations": {"description": rule.description, "summary": rule.title},
-            "expr": f"sum(count_over_time({query} [1m])) or vector(0) > 0",
+            "expr": expr,
             "labels": {},
         }
         # mypy type: ignores because types here are unnecessary

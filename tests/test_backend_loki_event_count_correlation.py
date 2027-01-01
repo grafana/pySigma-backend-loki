@@ -1,4 +1,5 @@
 import pytest
+import yaml
 from sigma.collection import SigmaCollection
 from sigma.processing.pipeline import ProcessingItem, ProcessingPipeline
 from sigma.processing.transformations import FieldMappingTransformation
@@ -263,3 +264,59 @@ correlation:
             "fieldA=~`(?i)^valueA$` [5m])) == 1"
         )
     ]
+
+
+CORRELATION_RULER_RULES = """
+title: Failed login
+name: failed_login
+status: test
+logsource:
+    category: test_category
+    product: test_product
+detection:
+    sel:
+        result: failure
+    condition: sel
+---
+title: Many failed logins
+description: Too many failures
+author: Test Author
+level: high
+status: test
+correlation:
+    type: event_count
+    rules:
+        - failed_login
+    group-by:
+        - user
+    timespan: 5m
+    condition:
+        gte: 10
+"""
+
+
+def test_loki_ruler_event_count_correlation(loki_backend: LogQLBackend):
+    """The ruler alert of a correlation uses the correlation's metric query as is."""
+    output = loki_backend.convert(SigmaCollection.from_yaml(CORRELATION_RULER_RULES), "ruler")
+    assert yaml.safe_load(output) == {
+        "groups": [
+            {
+                "name": "Sigma rules",
+                "rules": [
+                    {
+                        "alert": "Many_failed_logins",
+                        "annotations": {
+                            "description": "Too many failures",
+                            "summary": "Many failed logins",
+                            "author": "Test Author",
+                        },
+                        "expr": (
+                            'sum by (user) (count_over_time({job=~".+"} | logfmt | '
+                            "result=~`(?i)^failure$` [5m])) >= 10"
+                        ),
+                        "labels": {"severity": "high"},
+                    }
+                ],
+            }
+        ]
+    }

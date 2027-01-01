@@ -1,4 +1,5 @@
 import pytest
+import yaml
 from sigma.collection import SigmaCollection
 from sigma.exceptions import SigmaFeatureNotSupportedByBackendError
 from sigma.processing.pipeline import ProcessingItem, ProcessingPipeline
@@ -745,3 +746,74 @@ correlation:
     )
     with pytest.raises(SigmaFeatureNotSupportedByBackendError, match="[Aa]lias"):
         loki_backend.convert(rules)
+
+
+def test_loki_ruler_temporal_correlation_nested_event_count_correlation(
+    loki_backend: LogQLBackend,
+):
+    """The ruler format handles a temporal correlation of a correlation and a rule."""
+    rules = SigmaCollection.from_yaml(
+        """
+title: Test Rule Base
+name: test_rule_base
+status: test
+logsource:
+    category: test_category
+    product: test_product
+detection:
+    sel:
+        fieldA: valueA
+    condition: sel
+---
+title: Test Rule Other
+name: test_rule_other
+status: test
+logsource:
+    category: test_category
+    product: test_product
+detection:
+    sel:
+        fieldB: valueB
+    condition: sel
+---
+title: Test Inner Event Count Correlation
+name: test_inner_event_count
+status: test
+correlation:
+    type: event_count
+    rules:
+        - test_rule_base
+    group-by:
+        - user
+    timespan: 10m
+    condition:
+        gte: 5
+---
+title: Test Outer Temporal
+status: test
+level: low
+correlation:
+    type: temporal
+    rules:
+        - test_inner_event_count
+        - test_rule_other
+    group-by:
+        - user
+    timespan: 15m
+"""
+    )
+    output = yaml.safe_load(loki_backend.convert(rules, "ruler"))
+    assert output["groups"][0]["rules"] == [
+        {
+            "alert": "Test_Outer_Temporal",
+            "annotations": {"description": None, "summary": "Test Outer Temporal"},
+            "expr": (
+                'sum by (user) (count_over_time({job=~".+"} | logfmt | '
+                "fieldA=~`(?i)^valueA$` [10m])) >= 5"
+                " and "
+                'sum by (user) (count_over_time({job=~".+"} | logfmt | '
+                "fieldB=~`(?i)^valueB$` [15m]))"
+            ),
+            "labels": {"severity": "low"},
+        }
+    ]
