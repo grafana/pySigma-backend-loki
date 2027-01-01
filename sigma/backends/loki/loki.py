@@ -374,7 +374,7 @@ class LogQLBackend(TextQueryBackend):
 
         # Queries as produced before applying the output format, for use by correlation rules
         self._embedded_query: str = ""
-        self._embedded_queries: list[str] = []
+        self._embedded_queries: list[str | DeferredQueryExpression] = []
 
     # Loki-specific functions
 
